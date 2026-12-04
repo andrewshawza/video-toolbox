@@ -1,0 +1,104 @@
+// UI smoke test: node tests/e2e/smoke.mjs <fixture-dir> <screenshot-dir>
+// fixture-dir needs probe.json (ffprobe JSON). The video itself must be at
+// dist/__fixture/preview.webm, served by `npx vite preview --port 4173`
+// (the preview server supports range requests, which seeking needs).
+import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+// Uses the machine's Playwright (set NODE_PATH to its global node_modules).
+const { chromium } = createRequire(import.meta.url)("playwright");
+
+const [fixtures, shots] = process.argv.slice(2);
+const probe = readFileSync(join(fixtures, "probe.json"), "utf8");
+const mock = readFileSync(new URL("./tauri-mock.js", import.meta.url), "utf8");
+
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 1280, height: 820 }, deviceScaleFactor: 2 });
+const errors = [];
+page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+page.on("console", (m) => m.type() === "error" && errors.push(`console: ${m.text()}`));
+await page.addInitScript(`window.__FIXTURE_PROBE__ = ${JSON.stringify(probe)};\n${mock}`);
+
+const step = async (name, fn) => {
+  await fn();
+  console.log("✓", name);
+};
+
+await page.goto("http://localhost:4173/");
+await step("empty state", async () => {
+  await page.getByText("Drop a video here").waitFor();
+  await page.screenshot({ path: join(shots, "1-empty.png") });
+});
+
+await step("open file", async () => {
+  await page.getByRole("button", { name: "Open video…" }).click();
+  await page.getByText("Holiday in Cape Town.mp4").first().waitFor();
+  await page.waitForFunction(() => document.querySelector("video")?.readyState >= 2);
+});
+
+const seek = async (fraction) => {
+  const bar = await page.getByRole("slider", { name: "Timeline" }).boundingBox();
+  await page.mouse.click(bar.x + bar.width * fraction, bar.y + bar.height / 2);
+  await page.waitForTimeout(150);
+};
+
+await step("first clip via keyboard (I/O/Enter)", async () => {
+  await seek(0.175); // 3.5 s of 20 s
+  await page.keyboard.press("i");
+  await seek(0.375);
+  await page.keyboard.press("o");
+  await page.getByText(/Fast mode will start this clip at 00:00:02.000/).waitFor();
+  await page.screenshot({ path: join(shots, "2-in-out.png") });
+  await page.keyboard.press("Enter");
+  await page.getByText("Clips (1)").waitFor();
+});
+
+await step("second clip via typed timecodes", async () => {
+  await page.getByLabel("IN point").fill("0:12");
+  await page.getByLabel("IN point").press("Enter");
+  await page.getByLabel("OUT point").fill("16.5");
+  await page.getByLabel("OUT point").press("Enter");
+  await page.getByRole("button", { name: /Add clip/ }).click();
+  await page.getByText("Clips (2)").waitFor();
+});
+
+await step("invalid timecode is rejected", async () => {
+  await page.getByLabel("IN point").fill("1:75");
+  await page.getByLabel("IN point").press("Enter");
+  if (!(await page.getByLabel("IN point").evaluate((e) => e.classList.contains("invalid")))) throw new Error("not flagged invalid");
+  await page.getByLabel("IN point").press("Escape");
+});
+
+await step("export two clips, queue completes", async () => {
+  await page.getByRole("button", { name: "Export 2 clips" }).click();
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: join(shots, "3-exporting.png") });
+  await page.getByRole("button", { name: "Show in Finder" }).nth(1).waitFor({ timeout: 10000 });
+});
+
+await step("args sent to FFmpeg are correct", async () => {
+  const runs = await page.evaluate(() => window.__calls__.filter((c) => c.cmd === "run_job").map((c) => c.args));
+  if (runs.length !== 2) throw new Error(`expected 2 jobs, got ${runs.length}`);
+  const [a, b] = runs;
+  const at = (args, flag) => args[args.indexOf(flag) + 1];
+  if (at(a.args, "-ss") !== "3.500" || at(a.args, "-t") !== "4.000") throw new Error(`clip 1 args ${a.args}`);
+  if (at(b.args, "-ss") !== "12.000" || at(b.args, "-t") !== "4.500") throw new Error(`clip 2 args ${b.args}`);
+  if (a.output !== "/Users/andrew/Movies/Holiday in Cape Town_00m03s-00m07s.mp4") throw new Error(`output ${a.output}`);
+});
+
+await step("join in precise mode", async () => {
+  await page.getByText("Precise", { exact: true }).click();
+  await page.getByLabel("Join clips into one file").check();
+  await page.getByRole("button", { name: "Export 1 joined file" }).click();
+  await page.getByText("Holiday in Cape Town_trimmed.mp4").waitFor();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: join(shots, "4-precise-join.png") });
+});
+
+await browser.close();
+if (errors.length) {
+  console.error(errors.join("\n"));
+  process.exit(1);
+}
+console.log("No console errors.");
