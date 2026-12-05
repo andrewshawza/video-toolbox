@@ -21,7 +21,7 @@
       window.__calls__ = [...(window.__calls__ || []), { cmd, args }];
       switch (cmd) {
         case "tools_status":
-          return { ffmpeg: "/opt/homebrew/bin/ffmpeg", ffprobe: "/opt/homebrew/bin/ffprobe", version: "ffmpeg version 7.1 Copyright" };
+          return { ffmpeg: "/opt/homebrew/bin/ffmpeg", ffprobe: "/opt/homebrew/bin/ffprobe", version: "ffmpeg version 7.1 Copyright", filters: ["drawtext", "subtitles"] };
         case "ffprobe":
           if (args.args.includes("-skip_frame")) return "0.000000\n2.000000\n4.000000\n6.000000\n8.000000\n10.000000\n12.000000\n";
           return PROBE;

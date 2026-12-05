@@ -296,7 +296,7 @@ export default function App() {
   );
 
   const ctx: ToolContext | null = info
-    ? { info, inPoint, outPoint, time, outDir, fontPath, enqueue, seek: (t) => player.current?.seek(t) }
+    ? { info, inPoint, outPoint, time, outDir, fontPath, filters: tools?.filters ?? [], enqueue, seek: (t) => player.current?.seek(t) }
     : null;
   const ctxRef = useRef(ctx);
   ctxRef.current = ctx;

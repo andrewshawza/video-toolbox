@@ -19,6 +19,8 @@ export interface ToolContext {
   time: number;
   outDir: string;
   fontPath: string | null;
+  /** Optional FFmpeg filters available (drawtext, subtitles). */
+  filters: string[];
   enqueue: (job: NewJob) => string;
   seek: (t: number) => void;
 }

@@ -23,6 +23,8 @@ struct Tools {
     ffmpeg: String,
     ffprobe: String,
     version: String,
+    /// Optional filters this build has (drawtext, subtitles).
+    filters: Vec<String>,
 }
 
 #[derive(Clone, Serialize)]
@@ -49,6 +51,9 @@ struct ProxyLocation {
 /// Homebrew and MacPorts locations before PATH.
 fn find_tool(name: &str) -> Option<PathBuf> {
     let mut dirs: Vec<PathBuf> = vec![
+        // Homebrew's ffmpeg-full is keg-only and has drawtext and libass.
+        "/opt/homebrew/opt/ffmpeg-full/bin".into(),
+        "/usr/local/opt/ffmpeg-full/bin".into(),
         "/opt/homebrew/bin".into(),
         "/usr/local/bin".into(),
         "/opt/local/bin".into(),
@@ -76,11 +81,24 @@ fn tools_status() -> Result<Tools, String> {
         .next()
         .unwrap_or("")
         .to_string();
+    let listed = Command::new(&ffmpeg)
+        .args(["-hide_banner", "-filters"])
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
+        .unwrap_or_default();
+    let filters = available_filters(&listed, &["drawtext", "subtitles"]);
     Ok(Tools {
         ffmpeg: ffmpeg.display().to_string(),
         ffprobe: ffprobe.display().to_string(),
         version,
+        filters,
     })
+}
+
+/// Which of `wanted` appear in `ffmpeg -filters` output ("<flags> <name> <io> <desc>").
+fn available_filters(listing: &str, wanted: &[&str]) -> Vec<String> {
+    let names: Vec<&str> = listing.lines().filter_map(|l| l.split_whitespace().nth(1)).collect();
+    wanted.iter().filter(|w| names.contains(w)).map(|w| w.to_string()).collect()
 }
 
 /// Runs ffprobe with the given arguments and returns stdout.
@@ -314,4 +332,15 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::available_filters;
+
+    #[test]
+    fn finds_filters_in_listing() {
+        let listing = "Filters:\n  T.. = Timeline support\n ------\n T.C drawtext          V->V       Draw text.\n ... scale             V->V       Scale.\n";
+        assert_eq!(available_filters(listing, &["drawtext", "subtitles"]), vec!["drawtext"]);
+    }
 }

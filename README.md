@@ -40,11 +40,13 @@ Outputs are named `<original>_<what>.<ext>`: for example `Holiday_01m12s-01m45s.
 
 ## Install
 
-You need FFmpeg from Homebrew:
+You need FFmpeg from Homebrew. `ffmpeg-full` is recommended, because plain `ffmpeg` can't draw contact-sheet labels or burn in subtitles:
 
 ```bash
-brew install ffmpeg
+brew install ffmpeg-full
 ```
+
+Plain `brew install ffmpeg` also works for everything else.
 
 ### Option A: build it yourself (recommended)
 
@@ -99,7 +101,7 @@ React UI ──► src/lib/commands.ts (pure: operation → FFmpeg argument arra
 - **Precise mode** writes H.264 MP4 and drops subtitle tracks. HDR sources aren't tone-mapped, so colours may look washed out. Fast mode keeps HDR and subtitles.
 - **Precise join** uses the first audio track only.
 - **Milliseconds vs frames:** you can set any millisecond, but a cut can only land on a whole frame (every ~42 ms at 24 fps). Use the ±1 frame buttons to step through what actually changes.
-- **Burned subtitles, contact sheets and GIFs** need FFmpeg built with libass and freetype. Homebrew's `ffmpeg` has both.
+- **Contact-sheet labels and burned-in subtitles** need FFmpeg with text support (freetype and libass). Homebrew's plain `ffmpeg` doesn't have them; `brew install ffmpeg-full` does, and the app uses it automatically when it's installed. Everything else works with plain `ffmpeg`. The app tells you if a feature needs `ffmpeg-full`.
 - **Convert** keeps the first audio track only and drops subtitle tracks (add them back on the Subs tab). **Two-pass target size** aims for the size and usually lands within a few percent.
 - Picture-based subtitles (Blu-ray PGS, DVD) can't be saved as text or burned in yet.
 - Not tested yet on a real Mac by a person. CI builds and runs the test suite on macOS, but the UI has only been checked in a browser with a mocked native layer.

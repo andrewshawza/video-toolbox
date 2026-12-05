@@ -5,6 +5,8 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 
 export interface Tools {
+  /** Optional filters this FFmpeg has: "drawtext", "subtitles". */
+  filters: string[];
   ffmpeg: string;
   ffprobe: string;
   version: string;

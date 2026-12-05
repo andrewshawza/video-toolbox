@@ -24,6 +24,7 @@ export function SubsPanel({ ctx }: { ctx: ToolContext }) {
   const [style, setStyle] = useState<BurnStyle>({ size: "medium", colour: "white", position: "bottom", box: false });
   const [extractFmt, setExtractFmt] = useState<SubFormat>("srt");
   const hasAudio = info.audio.length > 0;
+  const canBurn = ctx.filters.includes("subtitles");
   const container = subtitleContainer(splitName(info.path).ext);
 
   const pick = async () => setFile(await backend.pickFile("Subtitles", SUB_EXTS));
@@ -101,7 +102,8 @@ export function SubsPanel({ ctx }: { ctx: ToolContext }) {
         <Row label="Colour"><Segmented label="Subtitle colour" value={style.colour} onChange={(colour) => setStyle({ ...style, colour })} options={[["white", "White"], ["yellow", "Yellow"]]} /></Row>
         <Row label="Position"><Segmented label="Subtitle position" value={style.position} onChange={(position) => setStyle({ ...style, position })} options={[["bottom", "Bottom"], ["top", "Top"]]} /></Row>
         <label className="check"><input type="checkbox" checked={style.box} onChange={(e) => setStyle({ ...style, box: e.target.checked })} /> Dark box behind text</label>
-        <button className="wide" disabled={burnFrom === "file" && !file} onClick={burn}>Burn in subtitles</button>
+        {!canBurn && <p className="warn">Burning in needs FFmpeg with libass. Run <code>brew install ffmpeg-full</code> and reopen the app.</p>}
+        <button className="wide" disabled={!canBurn || (burnFrom === "file" && !file)} onClick={burn}>Burn in subtitles</button>
       </Section>
 
       <Section title="Tracks in this video" note={info.subtitles.length ? undefined : "This video has no subtitle tracks."}>

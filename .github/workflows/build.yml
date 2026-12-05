@@ -21,8 +21,17 @@ jobs:
         with:
           workspaces: src-tauri
 
+      # Plain `ffmpeg` from Homebrew has no drawtext or libass; the app needs
+      # both for contact-sheet labels and burned-in subtitles.
       - name: Install FFmpeg (for integration tests)
-        run: brew install ffmpeg
+        run: |
+          brew install ffmpeg-full
+          echo "$(brew --prefix ffmpeg-full)/bin" >> "$GITHUB_PATH"
+
+      - name: Check FFmpeg has drawtext and subtitles
+        run: |
+          ffmpeg -hide_banner -filters | grep -E '^\s*\S+\s+drawtext\s'
+          ffmpeg -hide_banner -filters | grep -E '^\s*\S+\s+subtitles\s'
 
       - run: npm ci
 

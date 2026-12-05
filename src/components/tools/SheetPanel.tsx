@@ -69,8 +69,11 @@ export function SheetPanel({ ctx }: { ctx: ToolContext }) {
       <Section title="Frames from">
         <RangeChoice ctx={ctx} useSel={useSel} setUseSel={setUseSel} />
       </Section>
-      {needsFont && !ctx.fontPath && <p className="warn">No system font found for labels. Turn off timestamps and header.</p>}
-      <button className="primary big" disabled={needsFont && !ctx.fontPath} onClick={create}>Create contact sheet</button>
+      {needsFont && !ctx.filters.includes("drawtext") && (
+        <p className="warn">Timestamps and the header need FFmpeg with text support. Run <code>brew install ffmpeg-full</code> and reopen the app, or turn them off.</p>
+      )}
+      {needsFont && ctx.filters.includes("drawtext") && !ctx.fontPath && <p className="warn">No system font found for labels. Turn off timestamps and header.</p>}
+      <button className="primary big" disabled={needsFont && (!ctx.fontPath || !ctx.filters.includes("drawtext"))} onClick={create}>Create contact sheet</button>
     </>
   );
 }

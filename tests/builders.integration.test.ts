@@ -13,6 +13,9 @@ import { buildProbeArgs } from "../src/lib/commands";
 import { parseProbe } from "../src/lib/media";
 
 const hasFfmpeg = spawnSync("ffmpeg", ["-version"]).status === 0;
+// Homebrew's plain `ffmpeg` lacks these; `ffmpeg-full` has them (CI uses it).
+const filters = hasFfmpeg ? spawnSync("ffmpeg", ["-hide_banner", "-filters"]).stdout.toString() : "";
+const hasFilter = (name: string) => new RegExp(`^\\s*\\S+\\s+${name}\\s`, "m").test(filters);
 const FONTS = ["/System/Library/Fonts/Helvetica.ttc", "/System/Library/Fonts/Supplemental/Arial.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"];
 const font = FONTS.find((f) => existsSync(f)) ?? "";
 const dir = mkdtempSync(join(tmpdir(), "vtb-"));
@@ -44,7 +47,7 @@ describe.skipIf(!hasFfmpeg)("Phase 2 builders with real FFmpeg", () => {
     expect(readdirSync(out).length).toBeLessThanOrEqual(4);
   });
 
-  it("contact sheet: grid size and header", () => {
+  it.skipIf(!hasFilter("drawtext"))("contact sheet: grid size and header", () => {
     const header = join(dir, "header.txt");
     writeFileSync(header, "it's: 100% src.mp4\n00:00:20 · 640×360");
     const out = join(dir, "sheet.jpg");
@@ -114,7 +117,7 @@ describe.skipIf(!hasFfmpeg)("Phase 2 builders with real FFmpeg", () => {
     expect(probe(join(dir, "norm.mp4")).video!.codec).toBe("h264");
   });
 
-  it("subtitles: add soft (MP4 + MKV), extract, burn in", () => {
+  it("subtitles: add soft (MP4 + MKV), extract", () => {
     const sub = join(dir, "sub.srt");
     ff(buildAddSubtitleArgs(src, sub, join(dir, "soft.mp4"), "mp4", "eng", 0));
     expect(probe(join(dir, "soft.mp4")).subtitles).toEqual([{ index: 2, codec: "mov_text", language: "eng" }]);
@@ -122,6 +125,10 @@ describe.skipIf(!hasFfmpeg)("Phase 2 builders with real FFmpeg", () => {
     expect(probe(join(dir, "soft.mkv")).subtitles[0].codec).toBe("subrip");
     ff(buildExtractSubtitleArgs(join(dir, "soft.mp4"), 0, join(dir, "out.srt"), "srt"));
     expect(statSync(join(dir, "out.srt")).size).toBeGreaterThan(20);
+  });
+
+  it.skipIf(!hasFilter("subtitles"))("subtitles: burn in", () => {
+    const sub = join(dir, "sub.srt");
     ff(buildBurnSubtitleArgs(src, sub, join(dir, "burn.mp4"), { size: "medium", colour: "yellow", position: "bottom", box: false }, true));
     expect(probe(join(dir, "burn.mp4")).duration).toBeCloseTo(20, 0);
   });
