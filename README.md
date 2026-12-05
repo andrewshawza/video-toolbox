@@ -8,7 +8,8 @@ Built with Tauri 2 (Rust), React and TypeScript. See [docs/PLAN.md](docs/PLAN.md
 
 - **Open** any video by dragging it onto the window or pressing ⌘O (MP4, MOV, MKV, WebM, AVI, MTS and more).
 - **Preview** with frame stepping. Formats that macOS can't play (MKV, VP9, Opus audio...) get a low-resolution preview copy automatically. Exports always use the original file.
-- **Mark clips** with the keyboard or by typing timecodes (`75.5`, `1:15.5` or `00:01:15.500`).
+- **Mark clips** by dragging the IN/OUT markers on the timeline (the video follows the marker so you see the frame), with the keyboard, or in the timecode blocks (HH : MM : SS . mmm). Each block saves as you type, and ↑/↓ or the scroll wheel change it (Shift = ×10). ±1 frame buttons sit next to IN and OUT.
+- **Zoom the timeline** from the whole video down to about 0.4 ms per pixel: scroll or pinch over it to zoom, scroll sideways or Shift+scroll to pan, or use the zoom slider, **Fit** and **Zoom to IN–OUT**. Frame lines appear when you're zoomed in far enough. Drag clip edges to adjust saved clips; hold Shift while dragging for 10× finer movement.
 - **Two export modes:**
   - **Fast:** stream copy, so no quality loss, and it takes seconds. The cut starts at the nearest keyframe before IN, and the app shows you exactly where that will be.
   - **Precise:** frame-exact. Re-encodes to high-quality H.264 MP4 (CRF 18), so it takes longer.
@@ -89,4 +90,5 @@ React UI ──► src/lib/commands.ts (pure: operation → FFmpeg argument arra
 - **Fast mode starts early** when IN isn't on a keyframe, and the app tells you by how much. Fast **joins** can also carry a few extra frames at each join point. Use Precise when that matters.
 - **Precise mode** writes H.264 MP4 and drops subtitle tracks. HDR sources aren't tone-mapped, so colours may look washed out. Fast mode keeps HDR and subtitles.
 - **Precise join** uses the first audio track only.
+- **Milliseconds vs frames:** you can set any millisecond, but a cut can only land on a whole frame (every ~42 ms at 24 fps). Use the ±1 frame buttons to step through what actually changes.
 - Not tested yet on a real Mac by a person. CI builds and runs the test suite on macOS, but the UI has only been checked in a browser with a mocked native layer.

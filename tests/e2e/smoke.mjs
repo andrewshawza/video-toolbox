@@ -54,20 +54,72 @@ await step("first clip via keyboard (I/O/Enter)", async () => {
   await page.getByText("Clips (1)").waitFor();
 });
 
-await step("second clip via typed timecodes", async () => {
-  await page.getByLabel("IN point").fill("0:12");
-  await page.getByLabel("IN point").press("Enter");
-  await page.getByLabel("OUT point").fill("16.5");
-  await page.getByLabel("OUT point").press("Enter");
+await step("second clip via time blocks (each block commits as you type)", async () => {
+  await page.getByLabel("IN seconds").click();
+  await page.keyboard.type("12"); // fills seconds, jumps to milliseconds
+  await page.getByLabel("OUT seconds").click();
+  await page.keyboard.type("16500"); // 16 s, then 500 ms
+  // Moving away must not reset anything (the reported bug).
+  await page.mouse.click(5, 300);
+  const v = async (l) => page.getByLabel(l).inputValue();
+  const got = [await v("IN seconds"), await v("IN milliseconds"), await v("OUT seconds"), await v("OUT milliseconds")];
+  if (got.join() !== "12,000,16,500") throw new Error(`blocks reset or wrong: ${got}`);
   await page.getByRole("button", { name: /Add clip/ }).click();
   await page.getByText("Clips (2)").waitFor();
 });
 
-await step("invalid timecode is rejected", async () => {
-  await page.getByLabel("IN point").fill("1:75");
-  await page.getByLabel("IN point").press("Enter");
-  if (!(await page.getByLabel("IN point").evaluate((e) => e.classList.contains("invalid")))) throw new Error("not flagged invalid");
-  await page.getByLabel("IN point").press("Escape");
+await step("arrow keys and clamping on blocks", async () => {
+  await page.getByLabel("IN seconds").click();
+  await page.keyboard.type("59");
+  await page.getByLabel("IN seconds").focus();
+  await page.keyboard.press("ArrowUp"); // 59 s + 1 would pass the 20 s duration: clamps
+  const s = await page.getByLabel("IN seconds").inputValue();
+  if (s !== "20") throw new Error(`expected clamp to 20, got ${s}`);
+  await page.keyboard.press("Shift+ArrowDown"); // -10 s
+  if ((await page.getByLabel("IN seconds").inputValue()) !== "10") throw new Error("shift+down did not subtract 10");
+});
+
+await step("drag the IN marker; Shift-drag is fine-grained", async () => {
+  const marker = page.locator(".tl-marker.in");
+  const box = await marker.boundingBox();
+  const sx = box.x + box.width / 2, sy = box.y + box.height / 2;
+  await page.mouse.move(sx, sy);
+  await page.mouse.down();
+  await page.mouse.move(sx + 100, sy, { steps: 5 });
+  await page.mouse.up();
+  const coarse = await page.evaluate(() => document.querySelector(".tl-marker.in").getAttribute("title"));
+  await page.screenshot({ path: join(shots, "5-drag-in.png") });
+  const box2 = await marker.boundingBox();
+  await page.mouse.move(box2.x + box2.width / 2, sy);
+  await page.keyboard.down("Shift");
+  await page.mouse.down();
+  await page.mouse.move(box2.x + box2.width / 2 + 100, sy, { steps: 5 });
+  await page.mouse.up();
+  await page.keyboard.up("Shift");
+  const fine = await page.evaluate(() => document.querySelector(".tl-marker.in").getAttribute("title"));
+  const t = (title) => title.match(/(\d\d):(\d\d):(\d\d)\.(\d{3})/).slice(1).map(Number).reduce((a, n, i) => (i < 3 ? a * 60 + n : a + n / 1000), 0);
+  const d1 = t(coarse) - 10, d2 = t(fine) - t(coarse);
+  if (!(d1 > 1) || !(d2 > 0) || !(d2 < d1 / 5)) throw new Error(`drag deltas coarse=${d1} fine=${d2}`);
+  console.log(`   coarse drag +${d1.toFixed(3)} s, Shift drag +${d2.toFixed(3)} s`);
+});
+
+await step("zoom to IN–OUT and down to millisecond ticks", async () => {
+  await page.getByLabel("OUT seconds").click();
+  await page.keyboard.type("14");
+  await page.getByRole("button", { name: "Zoom to IN–OUT" }).click();
+  const bar = await page.getByRole("slider", { name: "Timeline" }).boundingBox();
+  for (let i = 0; i < 12; i++) {
+    await page.mouse.move(bar.x + bar.width / 2, bar.y + bar.height / 2);
+    await page.mouse.wheel(0, -300);
+  }
+  await page.waitForTimeout(200);
+  const labels = await page.locator(".tl-labels span").allInnerTexts();
+  if (!labels.some((l) => /\.\d{2,3}$/.test(l))) throw new Error(`no ms labels: ${labels}`);
+  const scale = await page.locator(".tl-scale").innerText();
+  console.log(`   ${scale} · labels ${labels.slice(0, 3).join(", ")}`);
+  await page.screenshot({ path: join(shots, "6-zoomed.png") });
+  await page.getByRole("button", { name: "Fit" }).click();
+  await page.getByRole("button", { name: "Clear" }).click();
 });
 
 await step("export two clips, queue completes", async () => {

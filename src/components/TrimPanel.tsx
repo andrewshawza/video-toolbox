@@ -2,7 +2,7 @@ import type { Range, TrimMode } from "../lib/commands";
 import { totalDuration } from "../lib/commands";
 import { basename } from "../lib/paths";
 import { formatTime } from "../lib/timecode";
-import { TimeField } from "./TimeField";
+import { TimeBlocks } from "./TimeBlocks";
 
 export interface ClipRange extends Range {
   /** Fast mode only: where the cut will really start (keyframe), if known. */
@@ -11,6 +11,7 @@ export interface ClipRange extends Range {
 
 interface Props {
   duration: number;
+  fps: number;
   time: number;
   inPoint: number | null;
   outPoint: number | null;
@@ -46,17 +47,38 @@ export function TrimPanel(p: Props) {
 
       <section className="card">
         <div className="inout">
-          <label>
-            <span>IN</span>
-            <TimeField label="IN point" value={p.inPoint} max={p.duration} onChange={p.setIn} />
-            <button title="Set IN to the playhead (I)" onClick={() => p.setIn(p.time)}>Set (I)</button>
-          </label>
-          <label>
-            <span>OUT</span>
-            <TimeField label="OUT point" value={p.outPoint} max={p.duration} onChange={p.setOut} />
-            <button title="Set OUT to the playhead (O)" onClick={() => p.setOut(p.time)}>Set (O)</button>
-          </label>
+          {(["in", "out"] as const).map((kind) => {
+            const value = kind === "in" ? p.inPoint : p.outPoint;
+            const set = (t: number) => {
+              const c = Math.min(p.duration, Math.max(0, t));
+              (kind === "in" ? p.setIn : p.setOut)(c);
+              p.seek(c);
+            };
+            const frame = 1 / (p.fps || 30);
+            const key = kind === "in" ? "I" : "O";
+            return (
+              <div key={kind} className={`inout-row ${kind}`}>
+                <button
+                  className="inout-label"
+                  disabled={value === null}
+                  title={`Go to ${kind.toUpperCase()}`}
+                  onClick={() => value !== null && p.seek(value)}
+                >
+                  {kind.toUpperCase()}
+                </button>
+                <TimeBlocks label={kind.toUpperCase()} value={value} max={p.duration} onChange={set} />
+                <span className="nudge">
+                  <button title="1 frame earlier" disabled={value === null} onClick={() => value !== null && set(value - frame)}>−1f</button>
+                  <button title="1 frame later" disabled={value === null} onClick={() => value !== null && set(value + frame)}>+1f</button>
+                </span>
+                <button title={`Set ${kind.toUpperCase()} to the playhead (${key})`} onClick={() => (kind === "in" ? p.setIn : p.setOut)(p.time)}>
+                  Set ({key})
+                </button>
+              </div>
+            );
+          })}
         </div>
+        <p className="hint dim small">Drag the IN/OUT markers on the timeline, or click a block and type or scroll. ↑/↓ change a block, Shift ×10.</p>
         {p.inPoint !== null && p.outPoint !== null && p.outPoint <= p.inPoint && (
           <p className="warn">OUT must be after IN.</p>
         )}
@@ -92,9 +114,9 @@ export function TrimPanel(p: Props) {
                   <span className="clip-n">{i + 1}</span>
                   <div className="clip-body">
                     <div className="clip-times">
-                      <TimeField label={`Clip ${i + 1} start`} value={r.start} max={p.duration} onChange={(t) => p.updateRange(r.id, { start: t })} />
+                        <TimeBlocks compact label={`Clip ${i + 1} start`} value={r.start} max={p.duration} onChange={(t) => p.updateRange(r.id, { start: t })} />
                       <span className="dim">→</span>
-                      <TimeField label={`Clip ${i + 1} end`} value={r.end} max={p.duration} onChange={(t) => p.updateRange(r.id, { end: t })} />
+                        <TimeBlocks compact label={`Clip ${i + 1} end`} value={r.end} max={p.duration} onChange={(t) => p.updateRange(r.id, { end: t })} />
                     </div>
                     <div className="clip-meta">
                       <span className="dim">{formatTime(r.end - r.start)}</span>

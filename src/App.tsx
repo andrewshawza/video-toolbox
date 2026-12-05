@@ -180,20 +180,30 @@ export default function App() {
       setPendingKeyframe(null);
       return;
     }
+    // Debounced: dragging the IN marker changes it many times a second.
     let live = true;
-    void keyframeFor(inPoint).then((k) => live && setPendingKeyframe(k));
+    const t = setTimeout(() => void keyframeFor(inPoint).then((k) => live && setPendingKeyframe(k)), 250);
     return () => {
       live = false;
+      clearTimeout(t);
     };
   }, [inPoint, keyframeFor]);
 
   // ---- Clip list --------------------------------------------------------------
   const sortRanges = (rs: ClipRange[]) => [...rs].sort((a, b) => a.start - b.start);
 
+  const keyframeTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const refreshKeyframe = useCallback(
     (id: string, start: number) => {
-      void keyframeFor(start).then((k) =>
-        setRanges((rs) => rs.map((r) => (r.id === id && r.start === start ? { ...r, keyframe: k } : r))),
+      // Debounced per clip, so dragging a clip edge doesn't spawn ffprobe per mouse move.
+      clearTimeout(keyframeTimers.current.get(id));
+      keyframeTimers.current.set(
+        id,
+        setTimeout(() => {
+          void keyframeFor(start).then((k) =>
+            setRanges((rs) => rs.map((r) => (r.id === id && r.start === start ? { ...r, keyframe: k } : r))),
+          );
+        }, 250),
       );
     },
     [keyframeFor],
@@ -275,6 +285,9 @@ export default function App() {
         return;
       }
       if (!info || e.metaKey || e.ctrlKey || e.altKey) return;
+      // A button keeps focus after it's clicked; Space/Enter should still
+      // mean play and add clip, not press that button again.
+      if ((e.key === " " || e.key === "Enter") && (e.target as HTMLElement).closest("button")) e.preventDefault();
       const p = player.current;
       switch (e.key) {
         case " ": e.preventDefault(); p?.toggle(); break;
@@ -356,6 +369,9 @@ export default function App() {
               ranges={ranges}
               time={time}
               onTime={setTime}
+              onSetIn={setInPoint}
+              onSetOut={setOutPoint}
+              onUpdateRange={updateRange}
               onError={() => {
                 // WebKit refused the original: fall back to a preview copy.
                 if (preview.kind === "direct") void startProxy(info.path, info.duration);
@@ -367,6 +383,7 @@ export default function App() {
           </section>
           <TrimPanel
             duration={info.duration}
+            fps={info.video?.fps ?? 30}
             time={time}
             inPoint={inPoint}
             outPoint={outPoint}

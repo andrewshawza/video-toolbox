@@ -23,10 +23,13 @@ interface Props {
   onTime: (t: number) => void;
   onError: () => void;
   time: number;
+  onSetIn: (t: number) => void;
+  onSetOut: (t: number) => void;
+  onUpdateRange: (id: string, patch: Partial<Range>) => void;
 }
 
 export const Player = forwardRef<PlayerHandle, Props>(function Player(
-  { src, overlay, duration, fps, inPoint, outPoint, ranges, onTime, onError, time },
+  { src, overlay, duration, fps, inPoint, outPoint, ranges, onTime, onError, time, onSetIn, onSetOut, onUpdateRange },
   ref,
 ) {
   const video = useRef<HTMLVideoElement>(null);
@@ -109,10 +112,20 @@ export const Player = forwardRef<PlayerHandle, Props>(function Player(
         {overlay && <div className="video-overlay">{overlay}</div>}
       </div>
 
-      <Timeline duration={duration} time={time} inPoint={inPoint} outPoint={outPoint} ranges={ranges} onSeek={seek} />
+      <Timeline
+        duration={duration}
+        time={time}
+        fps={fps}
+        inPoint={inPoint}
+        outPoint={outPoint}
+        ranges={ranges}
+        onSeek={seek}
+        onSetIn={onSetIn}
+        onSetOut={onSetOut}
+        onUpdateRange={onUpdateRange}
+      />
 
       <div className="transport">
-        <button title="Go to IN" disabled={inPoint === null} onClick={() => inPoint !== null && seek(inPoint)}>⇤ IN</button>
         <button title="Back 1 second (Shift+←)" onClick={() => seek(time - 1)}>−1s</button>
         <button title="Back 1 frame (←)" onClick={() => { video.current?.pause(); seek(time - 1 / (fps || 30)); }}>−1f</button>
         <button className="play" title="Play / pause (Space)" onClick={() => (video.current?.paused ? void video.current.play() : video.current?.pause())}>
@@ -120,7 +133,6 @@ export const Player = forwardRef<PlayerHandle, Props>(function Player(
         </button>
         <button title="Forward 1 frame (→)" onClick={() => { video.current?.pause(); seek(time + 1 / (fps || 30)); }}>+1f</button>
         <button title="Forward 1 second (Shift+→)" onClick={() => seek(time + 1)}>+1s</button>
-        <button title="Go to OUT" disabled={outPoint === null} onClick={() => outPoint !== null && seek(outPoint)}>OUT ⇥</button>
         <span className="clock">
           {formatTime(time)} <span className="dim">/ {formatTime(duration)}</span>
         </span>

@@ -31,3 +31,28 @@ export function fileSafeTime(seconds: number): string {
 
 /** Seconds as an FFmpeg time argument, millisecond precision. */
 export const ffTime = (seconds: number) => Math.max(0, seconds).toFixed(3);
+
+export interface TimeParts {
+  h: number;
+  m: number;
+  s: number;
+  ms: number;
+}
+
+/** 75.5 -> { h: 0, m: 1, s: 15, ms: 500 } (rounded to the millisecond) */
+export function splitTime(seconds: number): TimeParts {
+  const total = Math.round(Math.max(0, seconds) * 1000);
+  return {
+    h: Math.floor(total / 3_600_000),
+    m: Math.floor(total / 60_000) % 60,
+    s: Math.floor(total / 1000) % 60,
+    ms: total % 1000,
+  };
+}
+
+export function joinTime(p: TimeParts): number {
+  return (p.h * 3_600_000 + p.m * 60_000 + p.s * 1000 + p.ms) / 1000;
+}
+
+/** Rounds to the nearest millisecond (avoids 3.5000000001 drift). */
+export const roundMs = (seconds: number) => Math.round(seconds * 1000) / 1000;
