@@ -1,6 +1,6 @@
 # Video Toolbox
 
-A personal macOS app for trimming video files. Open a video, mark IN and OUT points, add as many clips as you need, and export them as separate files or join them into one. FFmpeg does the work.
+A personal macOS app for everyday video jobs: trimming clips, saving frames, contact sheets, resizing and compressing, audio, subtitles and GIFs. Open a video, pick a tab, press the button. FFmpeg does the work.
 
 Built with Tauri 2 (Rust), React and TypeScript. See [docs/PLAN.md](docs/PLAN.md) for the full feature plan and roadmap.
 
@@ -14,9 +14,16 @@ Built with Tauri 2 (Rust), React and TypeScript. See [docs/PLAN.md](docs/PLAN.md
   - **Fast:** stream copy, so no quality loss, and it takes seconds. The cut starts at the nearest keyframe before IN, and the app shows you exactly where that will be.
   - **Precise:** frame-exact. Re-encodes to high-quality H.264 MP4 (CRF 18), so it takes longer.
 - **Join** several clips into one file, for example to cut out the boring middle bits.
+- **Quick split** (Trim tab): cut out IN–OUT and keep the rest joined, split every N seconds, split into N equal parts, or split by chapters.
+- **Shots:** save the current frame (press **S**), or a series of frames (N evenly spaced, or one every N seconds) into a folder. PNG, JPG or WebP, at the original size or scaled.
+- **Sheet:** a contact sheet: a grid of up to 10×10 frames with timestamps and a header (file name, length, size, codec), from the whole video or IN–OUT.
+- **Convert:** resize (4K down to 360p, vertical 1080×1920, square, or custom with bars/crop/stretch), frame rate, rotate and flip, crop with **Detect black bars**, speed 0.25×–4× (audio pitch kept), fade in/out, normalise or remove audio, change volume. Formats: MP4 H.264, MP4 HEVC, MOV ProRes, WebM VP9. Quality presets, or **target size in MB** (two-pass encode, for example to fit an email limit).
+- **Audio:** save the audio as MP3, M4A, WAV or FLAC (whole video or IN–OUT); normalise loudness (−14, −16 or −23 LUFS); replace the sound with another file or mix it in; remove audio. The picture is copied, not re-encoded.
+- **Subs:** add an .srt/.ass/.vtt file as a switchable track (no re-encode), burn subtitles into the picture (size, colour, position, dark box), or save the video's own text subtitle tracks as SRT, ASS or VTT.
+- **GIF:** from IN–OUT or the whole video, with width and frame rate, using a two-pass palette so it looks good.
 - **Job queue** with progress, time left, cancel and Show in Finder. Existing files are never overwritten: new outputs get ` (2)`, ` (3)`...
 
-Outputs are named `<original>_<start>-<end>.<ext>` (for example `Holiday_01m12s-01m45s.mov`), or `<original>_trimmed.<ext>` for joins. They're saved next to the original unless you choose another folder.
+Outputs are named `<original>_<what>.<ext>`: for example `Holiday_01m12s-01m45s.mov` for a clip, `Holiday_trimmed.mov` for a join, `Holiday_720p_16MB.mp4`, `Holiday_contact-sheet.jpg`, `Holiday_frame_00m10s500.png`. They're saved next to the original unless you choose another folder with **Save to** above the tabs.
 
 ### Keyboard
 
@@ -27,6 +34,7 @@ Outputs are named `<original>_<start>-<end>.<ext>` (for example `Holiday_01m12s-
 | Shift + ← / → | Back / forward 1 second |
 | I / O | Set IN / OUT at the playhead |
 | Enter | Add clip |
+| S | Save the current frame as PNG |
 | Home / End | Go to start / end |
 | ⌘O | Open file |
 
@@ -91,4 +99,7 @@ React UI ──► src/lib/commands.ts (pure: operation → FFmpeg argument arra
 - **Precise mode** writes H.264 MP4 and drops subtitle tracks. HDR sources aren't tone-mapped, so colours may look washed out. Fast mode keeps HDR and subtitles.
 - **Precise join** uses the first audio track only.
 - **Milliseconds vs frames:** you can set any millisecond, but a cut can only land on a whole frame (every ~42 ms at 24 fps). Use the ±1 frame buttons to step through what actually changes.
+- **Burned subtitles, contact sheets and GIFs** need FFmpeg built with libass and freetype. Homebrew's `ffmpeg` has both.
+- **Convert** keeps the first audio track only and drops subtitle tracks (add them back on the Subs tab). **Two-pass target size** aims for the size and usually lands within a few percent.
+- Picture-based subtitles (Blu-ray PGS, DVD) can't be saved as text or burned in yet.
 - Not tested yet on a real Mac by a person. CI builds and runs the test suite on macOS, but the UI has only been checked in a browser with a mocked native layer.

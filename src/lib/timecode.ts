@@ -29,6 +29,11 @@ export function fileSafeTime(seconds: number): string {
   return `${h ? `${h}h` : ""}${pad2(m)}m${pad2(s)}s`;
 }
 
+/** For filenames with milliseconds: 75.5 -> "01m15s500" */
+export function fileSafeTimeMs(seconds: number): string {
+  return `${fileSafeTime(seconds)}${String(Math.round(Math.max(0, seconds) * 1000) % 1000).padStart(3, "0")}`;
+}
+
 /** Seconds as an FFmpeg time argument, millisecond precision. */
 export const ffTime = (seconds: number) => Math.max(0, seconds).toFixed(3);
 

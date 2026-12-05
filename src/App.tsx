@@ -3,7 +3,11 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { InfoPanel } from "./components/InfoPanel";
 import { Player, type PlayerHandle } from "./components/Player";
 import { QueuePanel } from "./components/QueuePanel";
+import { ToolsPanel } from "./components/ToolsPanel";
 import { TrimPanel, type ClipRange } from "./components/TrimPanel";
+import type { NewJob, ToolContext } from "./components/tools/context";
+import { enqueueSnapshot } from "./components/tools/ShotsPanel";
+import type { Span } from "./lib/builders";
 import { backend, type Tools } from "./lib/backend";
 import {
   buildClipArgs, buildConcatList, buildFastJoinArgs, buildKeyframeArgs, buildPreciseJoinArgs,
@@ -39,6 +43,7 @@ export default function App() {
   const [join, setJoin] = useState(false);
   const [outDir, setOutDir] = useState("");
   const [jobs, setJobs] = useState<Job[]>([]);
+  const [fontPath, setFontPath] = useState<string | null>(null);
   const player = useRef<PlayerHandle>(null);
   const starting = useRef(false);
   const infoRef = useRef<MediaInfo | null>(null);
@@ -51,6 +56,7 @@ export default function App() {
   // ---- FFmpeg availability -------------------------------------------------
   useEffect(() => {
     backend.toolsStatus().then(setTools, (e) => setToolsError(String(e)));
+    backend.fontPath().then(setFontPath, () => setFontPath(null));
   }, []);
 
   // ---- Job events ----------------------------------------------------------
@@ -86,12 +92,18 @@ export default function App() {
     if (starting.current || jobs.some((j) => j.status === "running")) return;
     const next = jobs.find((j) => j.status === "queued");
     if (!next) return;
+    // A job whose prerequisite didn't succeed can't run (e.g. pass 2 after a failed pass 1).
+    const dep = next.dependsOn ? jobs.find((j) => j.id === next.dependsOn) : undefined;
+    if (next.dependsOn && (!dep || dep.status === "failed" || dep.status === "cancelled")) {
+      patchJob(next.id, { status: "cancelled", error: "An earlier step did not finish." });
+      return;
+    }
     starting.current = true;
     patchJob(next.id, { status: "running", startedAt: Date.now(), progress: 0 });
     next
       .prepare()
-      .then(({ args, output }) => {
-        patchJob(next.id, { output });
+      .then(({ args, output, reveal }) => {
+        patchJob(next.id, { output, reveal });
         return backend.runJob(next.id, args, output);
       })
       .catch((e) => patchJob(next.id, { status: "failed", error: String(e) }))
@@ -265,6 +277,30 @@ export default function App() {
     ]);
   }, [info, ranges, outDir, mode, join]);
 
+  const enqueue = useCallback((j: NewJob) => {
+    const id = j.id ?? newId("job");
+    setJobs((js) => [...js, { ...j, id, kind: "export", progress: 0, status: "queued" }]);
+    return id;
+  }, []);
+
+  const replaceRanges = useCallback(
+    (spans: Span[], joinThem: boolean) => {
+      const rs = spans.map((sp) => ({ id: newId("clip"), start: sp.start, end: sp.end, keyframe: null }));
+      setRanges(rs);
+      setJoin(joinThem && rs.length > 1);
+      setInPoint(null);
+      setOutPoint(null);
+      rs.forEach((r) => refreshKeyframe(r.id, r.start));
+    },
+    [refreshKeyframe],
+  );
+
+  const ctx: ToolContext | null = info
+    ? { info, inPoint, outPoint, time, outDir, fontPath, enqueue, seek: (t) => player.current?.seek(t) }
+    : null;
+  const ctxRef = useRef(ctx);
+  ctxRef.current = ctx;
+
   const cancelJob = useCallback(
     (id: string) => {
       const job = jobs.find((j) => j.id === id);
@@ -294,6 +330,7 @@ export default function App() {
         case "i": case "I": setInPoint(p?.time() ?? time); break;
         case "o": case "O": setOutPoint(p?.time() ?? time); break;
         case "Enter": addRange(); break;
+        case "s": case "S": if (ctxRef.current) enqueueSnapshot(ctxRef.current, p?.time() ?? time); break;
         case "ArrowLeft": e.preventDefault(); if (e.shiftKey) p?.nudge(-1); else p?.step(-1); break;
         case "ArrowRight": e.preventDefault(); if (e.shiftKey) p?.nudge(1); else p?.step(1); break;
         case "Home": p?.seek(0); break;
@@ -378,34 +415,40 @@ export default function App() {
               }}
             />
             <p className="shortcuts dim small">
-              Space play/pause · ←/→ frame · Shift+←/→ 1 s · I set IN · O set OUT · Enter add clip
+              Space play/pause · ←/→ frame · Shift+←/→ 1 s · I set IN · O set OUT · Enter add clip · S save frame
             </p>
           </section>
-          <TrimPanel
-            duration={info.duration}
-            fps={info.video?.fps ?? 30}
-            time={time}
-            inPoint={inPoint}
-            outPoint={outPoint}
-            setIn={setInPoint}
-            setOut={setOutPoint}
-            pendingKeyframe={pendingKeyframe}
-            ranges={ranges}
-            addRange={addRange}
-            updateRange={updateRange}
-            removeRange={(id) => setRanges((rs) => rs.filter((r) => r.id !== id))}
-            playRange={(r) => player.current?.playRange(r.start, r.end)}
-            seek={(t) => player.current?.seek(t)}
-            mode={mode}
-            setMode={setMode}
-            join={join}
-            setJoin={setJoin}
-            outDir={outDir}
+          <ToolsPanel
+            ctx={ctx!}
             chooseOutDir={async () => {
               const d = await backend.pickFolder(outDir);
               if (d) setOutDir(d);
             }}
-            exportClips={exportClips}
+            trim={
+              <TrimPanel
+                duration={info.duration}
+                fps={info.video?.fps ?? 30}
+                time={time}
+                inPoint={inPoint}
+                outPoint={outPoint}
+                setIn={setInPoint}
+                setOut={setOutPoint}
+                pendingKeyframe={pendingKeyframe}
+                ranges={ranges}
+                addRange={addRange}
+                updateRange={updateRange}
+                removeRange={(id) => setRanges((rs) => rs.filter((r) => r.id !== id))}
+                playRange={(r) => player.current?.playRange(r.start, r.end)}
+                seek={(t) => player.current?.seek(t)}
+                mode={mode}
+                setMode={setMode}
+                join={join}
+                setJoin={setJoin}
+                chapters={info.chapters}
+                replaceRanges={replaceRanges}
+                exportClips={exportClips}
+              />
+            }
           />
         </main>
       )}

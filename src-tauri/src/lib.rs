@@ -240,6 +240,59 @@ fn write_temp_file(app: AppHandle, name: String, contents: String) -> Result<Str
     Ok(path.display().to_string())
 }
 
+/// Runs FFmpeg to completion and returns stderr (for analysis filters such
+/// as cropdetect, which report on stderr). Fails only if FFmpeg can't start.
+#[tauri::command]
+async fn ffmpeg_output(args: Vec<String>) -> Result<String, String> {
+    let ffmpeg = tool("ffmpeg")?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let out = Command::new(ffmpeg)
+            .args(&args)
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|e| e.to_string())?;
+        Ok(String::from_utf8_lossy(&out.stderr).to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// A font file for drawtext (contact sheet labels). macOS first.
+#[tauri::command]
+fn font_path() -> Option<String> {
+    [
+        "/System/Library/Fonts/Helvetica.ttc",
+        "/System/Library/Fonts/SFNS.ttf",
+        "/System/Library/Fonts/Supplemental/Arial.ttf",
+        "/Library/Fonts/Arial.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    ]
+    .iter()
+    .find(|p| Path::new(p).is_file())
+    .map(|p| p.to_string())
+}
+
+/// Copies a file into the cache folder under a safe name, so filter
+/// options (subtitles=filename=...) never need path escaping.
+#[tauri::command]
+fn copy_to_temp(app: AppHandle, source: String, name: String) -> Result<String, String> {
+    let safe: String = name
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '-' { c } else { '_' })
+        .collect();
+    let path = cache_dir(&app)?.join(safe);
+    std::fs::copy(&source, &path).map_err(|e| e.to_string())?;
+    Ok(path.display().to_string())
+}
+
+/// Creates a new folder at `path`, or `path (2)`... if it exists.
+#[tauri::command]
+fn make_dir(path: String) -> Result<String, String> {
+    let dir = unique_path(path);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -253,7 +306,11 @@ pub fn run() {
             cancel_job,
             unique_path,
             proxy_path,
-            write_temp_file
+            write_temp_file,
+            ffmpeg_output,
+            font_path,
+            copy_to_temp,
+            make_dir
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -12,7 +12,7 @@
 | Top task | Trimming clips | Phase 1 is focused on trimming: multiple ranges, fast/precise modes, join. Screenshots, contact sheets and resize move to Phase 2. |
 | Repo | New repo `video-toolbox` | This repo. |
 
-**Status:** Phase 0 and trim-focused Phase 1 built. See the README for what works and what's known to be limited.
+**Status:** Phase 0, trim-focused Phase 1 and Phase 2 built (Phase 2 without overlays/text and joining other files, which move to Phase 3). See the README for what works and what's known to be limited.
 
 
 ## 1. What it is (and is not)
@@ -214,7 +214,7 @@ The Tauri webview plays only what the operating system's browser engine can play
 |---|---|---|
 | **0. Spike** (2–3 days) | Tauri app opens a file, runs ffprobe, plays it (with a proxy fallback), runs one FFmpeg job with live progress and cancel | an MKV and an iPhone HEVC .mov both preview and export a clip on your main OS |
 | **1. MVP (trim)** | Inspect, player with IN/OUT, clips (fast and precise, multiple ranges, join), job queue, drag and drop. *Moved to Phase 2: screenshots, contact sheet, resize/format, quick compress, extract/remove audio.* | you can trim clips from any of your videos without a terminal |
-| **2. Core editing** | Subtitles (soft, burned, extract), audio tools, overlays and text, speed, fades, crop, rotate, fps, split, join, remove section, GIF, compress to target size | all P2 rows in section 4 pass their checks |
+| **2. Core editing** ✅ | *Built: screenshots, contact sheet, resize/format, compress to target size, audio tools, subtitles, speed, fades, crop (with detection), rotate/flip, fps, GIF, split helpers, remove section. Moved to Phase 3: overlays and text, joining other files.* Subtitles (soft, burned, extract), audio tools, overlays and text, speed, fades, crop, rotate, fps, split, join, remove section, GIF, compress to target size | all P2 rows in section 4 pass their checks |
 | **3. Power** | Whisper auto-subtitles and editor, scene detection, recipes, presets, batch, hardware encode, effects, HDR, metadata, chapters, region blur | one recipe runs over a 20-file folder without supervision |
 | **4. Ship** | Code signing (Apple notarisation, Windows certificate), auto-update, crash log, FFmpeg licence decision, installers | a clean machine installs and runs the app with no warnings |
 

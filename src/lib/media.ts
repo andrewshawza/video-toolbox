@@ -23,6 +23,12 @@ export interface SubtitleStream {
   language?: string;
 }
 
+export interface Chapter {
+  start: number;
+  end: number;
+  title?: string;
+}
+
 export interface MediaInfo {
   path: string;
   container: string;
@@ -33,7 +39,7 @@ export interface MediaInfo {
   video?: VideoStream;
   audio: AudioStream[];
   subtitles: SubtitleStream[];
-  chapters: { start: number; end: number; title?: string }[];
+  chapters: Chapter[];
 }
 
 function rate(r?: string): number {

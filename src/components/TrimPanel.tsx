@@ -1,6 +1,8 @@
+import { useState } from "react";
+import { invertSpan, splitEvery, splitInto, type Span } from "../lib/builders";
 import type { Range, TrimMode } from "../lib/commands";
 import { totalDuration } from "../lib/commands";
-import { basename } from "../lib/paths";
+import type { Chapter } from "../lib/media";
 import { formatTime } from "../lib/timecode";
 import { TimeBlocks } from "./TimeBlocks";
 
@@ -28,8 +30,9 @@ interface Props {
   setMode: (m: TrimMode) => void;
   join: boolean;
   setJoin: (j: boolean) => void;
-  outDir: string;
-  chooseOutDir: () => void;
+  chapters: Chapter[];
+  /** Replace the clip list (quick split helpers). */
+  replaceRanges: (spans: Span[], join: boolean) => void;
   exportClips: () => void;
 }
 
@@ -40,10 +43,15 @@ export function TrimPanel(p: Props) {
   const canAdd = p.inPoint !== null && p.outPoint !== null && p.outPoint > p.inPoint;
   const pendingShift = p.mode === "fast" && p.inPoint !== null ? shift(p.pendingKeyframe, p.inPoint) : 0;
   const total = totalDuration(p.ranges);
+  const [every, setEvery] = useState(60);
+  const [parts, setParts] = useState(2);
+  const replace = (spans: Span[], join = false) => {
+    if (p.ranges.length && !window.confirm(`Replace the ${p.ranges.length} clip${p.ranges.length === 1 ? "" : "s"} in the list?`)) return;
+    p.replaceRanges(spans, join);
+  };
 
   return (
-    <aside className="panel trim">
-      <h2>Trim</h2>
+    <>
 
       <section className="card">
         <div className="inout">
@@ -136,6 +144,35 @@ export function TrimPanel(p: Props) {
         )}
       </section>
 
+      <section className="card quick">
+        <h3>Quick split</h3>
+        <p className="dim small card-note">Fills the clip list. Check it, then export.</p>
+        <div className="quick-row">
+          <button disabled={!canAdd} title={canAdd ? "" : "Set IN and OUT first"}
+            onClick={() => replace(invertSpan(p.duration, { start: p.inPoint!, end: p.outPoint! }), true)}>
+            Cut out IN → OUT
+          </button>
+          <span className="dim small">keeps the rest, joined</span>
+        </div>
+        <div className="quick-row">
+          <button onClick={() => replace(splitEvery(p.duration, every))}>Split every</button>
+          <input type="number" className="num" aria-label="Split every seconds" min={1} value={every}
+            onChange={(e) => setEvery(Math.max(1, Number(e.target.value) || 1))} onKeyDown={(e) => e.stopPropagation()} />
+          <span className="dim small">s ({Math.ceil(p.duration / every)} clips)</span>
+        </div>
+        <div className="quick-row">
+          <button onClick={() => replace(splitInto(p.duration, parts))}>Split into</button>
+          <input type="number" className="num" aria-label="Split into parts" min={2} max={100} value={parts}
+            onChange={(e) => setParts(Math.min(100, Math.max(2, Number(e.target.value) || 2)))} onKeyDown={(e) => e.stopPropagation()} />
+          <span className="dim small">equal parts</span>
+        </div>
+        {p.chapters.length > 1 && (
+          <div className="quick-row">
+            <button onClick={() => replace(p.chapters.map((c) => ({ start: c.start, end: c.end })))}>Split by chapters</button>
+            <span className="dim small">{p.chapters.length} chapters</span>
+          </div>
+        )}
+      </section>
       <section className="card export">
         <h3>Export</h3>
         <fieldset className="segmented" aria-label="Trim mode">
@@ -156,16 +193,10 @@ export function TrimPanel(p: Props) {
           Join clips into one file
         </label>
 
-        <div className="outdir">
-          <span className="dim">Save to</span>
-          <code title={p.outDir}>{basename(p.outDir) || p.outDir}</code>
-          <button onClick={p.chooseOutDir}>Change…</button>
-        </div>
-
         <button className="primary big" disabled={p.ranges.length === 0 || p.ranges.some((r) => r.end <= r.start)} onClick={p.exportClips}>
           Export {p.join && p.ranges.length > 1 ? "1 joined file" : `${p.ranges.length || ""} clip${p.ranges.length === 1 ? "" : "s"}`}
         </button>
       </section>
-    </aside>
+    </>
   );
 }

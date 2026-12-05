@@ -25,8 +25,21 @@
         case "ffprobe":
           if (args.args.includes("-skip_frame")) return "0.000000\n2.000000\n4.000000\n6.000000\n8.000000\n10.000000\n12.000000\n";
           return PROBE;
-        case "plugin:dialog|open":
-          return args.options?.directory ? "/Users/andrew/Desktop" : "/Users/andrew/Movies/Holiday in Cape Town.mp4";
+        case "plugin:dialog|open": {
+          if (args.options?.directory) return "/Users/andrew/Desktop";
+          const exts = (args.options?.filters ?? []).flatMap((f) => f.extensions);
+          if (exts.includes("srt")) return "/Users/andrew/Movies/Holiday.srt";
+          if (exts.includes("mp3")) return "/Users/andrew/Music/song.mp3";
+          return "/Users/andrew/Movies/Holiday in Cape Town.mp4";
+        }
+        case "font_path":
+          return "/System/Library/Fonts/Helvetica.ttc";
+        case "make_dir":
+          return args.path;
+        case "copy_to_temp":
+          return "/cache/" + args.name;
+        case "ffmpeg_output":
+          return "[Parsed_cropdetect_0] x1:0 x2:639 y1:44 y2:315 w:640 h:272 x:0 y:44 pts:1 t:1 crop=640:272:0:44\n";
         case "unique_path":
           return args.path;
         case "proxy_path":

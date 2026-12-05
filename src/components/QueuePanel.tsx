@@ -35,11 +35,12 @@ export function QueuePanel({ jobs, cancel, reveal, clearFinished }: Props) {
               <span className="job-icon">
                 {{ queued: "…", running: "◐", done: "✓", failed: "✕", cancelled: "–" }[j.status]}
               </span>
-              <span className="job-label" title={j.output}>
-                {j.output ? basename(j.output) : j.label}
-                {j.output && <small className="dim"> {j.label}</small>}
+              <span className="job-label" title={j.reveal ?? j.output}>
+                {j.reveal ? basename(j.reveal) : j.output ? basename(j.output) : j.label}
+                {(j.reveal || j.output) && <small className="dim"> {j.label}</small>}
               </span>
-              {j.status === "running" && (
+              {j.status === "running" && j.duration <= 0 && <span className="bar indeterminate"><span /></span>}
+              {j.status === "running" && j.duration > 0 && (
                 <>
                   <span className="bar"><span style={{ width: `${Math.round(j.progress * 100)}%` }} /></span>
                   <span className="dim pct">
@@ -48,11 +49,11 @@ export function QueuePanel({ jobs, cancel, reveal, clearFinished }: Props) {
                 </>
               )}
               {j.status === "failed" && <span className="err" title={j.error}>{j.error?.split("\n").at(-1)}</span>}
-              {j.status === "cancelled" && <span className="dim">Cancelled</span>}
+              {j.status === "cancelled" && <span className="dim" title={j.error}>{j.error ?? "Cancelled"}</span>}
               {j.status === "queued" && <span className="dim">Waiting</span>}
               <span className="job-actions">
                 {(j.status === "running" || j.status === "queued") && <button onClick={() => cancel(j.id)}>Cancel</button>}
-                {j.status === "done" && j.output && j.kind === "export" && <button onClick={() => reveal(j.output!)}>Show in Finder</button>}
+                {j.status === "done" && (j.reveal ?? j.output) && j.kind === "export" && <button onClick={() => reveal(j.reveal ?? j.output!)}>Show in Finder</button>}
               </span>
             </li>
           );

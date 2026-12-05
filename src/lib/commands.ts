@@ -15,7 +15,7 @@ export interface Range {
 }
 
 /** Shared by every job: quiet stderr except errors, progress on stdout. */
-const COMMON = ["-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-progress", "pipe:1", "-nostats"];
+export const COMMON = ["-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-progress", "pipe:1", "-nostats"];
 
 /** Precise mode re-encodes with H.264 at near-visually-lossless quality. */
 const PRECISE_ENCODE = [

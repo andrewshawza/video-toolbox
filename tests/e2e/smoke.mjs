@@ -148,6 +148,76 @@ await step("join in precise mode", async () => {
   await page.screenshot({ path: join(shots, "4-precise-join.png") });
 });
 
+const runArgs = () => page.evaluate(() => window.__calls__.filter((c) => c.cmd === "run_job").map((c) => c.args));
+const tab = (name) => page.getByRole("tab", { name }).click();
+
+await step("S saves the current frame", async () => {
+  await page.getByRole("button", { name: "Clear finished" }).click();
+  await seek(0.5);
+  await page.mouse.click(5, 300);
+  const before = (await runArgs()).length;
+  await page.keyboard.press("s");
+  await page.waitForTimeout(800);
+  const last = (await runArgs()).at(-1);
+  if ((await runArgs()).length !== before + 1 || !/_frame_00m10s\d{3}\.png$/.test(last.output)) throw new Error(`snapshot ${last?.output}`);
+});
+
+await step("quick split fills the clip list", async () => {
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "Split into" }).click();
+  await page.getByText("Clips (2)").waitFor();
+  await page.getByLabel("Split every seconds").fill("5");
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "Split every" }).click();
+  await page.getByText("Clips (4)").waitFor();
+  await page.screenshot({ path: join(shots, "7-quick-split.png") });
+});
+
+for (const [name, file] of [["Shots", "8-shots"], ["Sheet", "9-sheet"], ["Audio", "11-audio"], ["Subs", "12-subs"], ["GIF", "13-gif"]]) {
+  await step(`${name} tab renders`, async () => {
+    await tab(name);
+    await page.waitForTimeout(100);
+    await page.screenshot({ path: join(shots, `${file}.png`) });
+  });
+}
+
+await step("contact sheet job", async () => {
+  await tab("Sheet");
+  await page.getByRole("button", { name: "Create contact sheet" }).click();
+  await page.waitForTimeout(400);
+  const last = (await runArgs()).at(-1);
+  if (!last.args.some((a) => a.includes("tile=")) || !/_contact-sheet\.jpg$/.test(last.output)) throw new Error(`sheet ${last.output} ${last.args.join(" ")}`);
+});
+
+await step("convert: detect bars, 720p, two-pass target size", async () => {
+  await tab("Convert");
+  await page.getByLabel("Output size").selectOption({ label: "720p" });
+  await page.getByRole("button", { name: "Detect black bars" }).click();
+  await page.getByText("Found bars: keeping 640×272.").waitFor();
+  await page.locator(".row-field", { hasText: "Target size" }).getByRole("checkbox").check();
+  await page.screenshot({ path: join(shots, "10-convert.png") });
+  const before = (await runArgs()).length;
+  await page.getByRole("button", { name: "Convert", exact: true }).click();
+  await page.getByText(/pass 2 of 2/).first().waitFor();
+  await page.waitForFunction((n) => window.__calls__.filter((c) => c.cmd === "run_job").length >= n + 2, before, { timeout: 15000 });
+  const [p1, p2] = (await runArgs()).slice(before);
+  const has = (a, s) => a.args.join(" ").includes(s);
+  if (!has(p1, "-pass 1") || !has(p2, "-pass 2") || !has(p2, "crop=640:272:0:44") || !/_720p_16MB\.mp4$/.test(p2.output))
+    throw new Error(`convert ${p2.output} ${p2.args.join(" ")}`);
+});
+
+await step("subtitles: burn from a file", async () => {
+  await tab("Subs");
+  await page.getByRole("button", { name: /Choose \.srt/ }).click();
+  await page.getByText("Holiday.srt").first().waitFor();
+  const before = (await runArgs()).length;
+  await page.getByRole("button", { name: "Burn in subtitles" }).click();
+  await page.waitForFunction((n) => window.__calls__.filter((c) => c.cmd === "run_job").length > n, before, { timeout: 15000 });
+  const last = (await runArgs()).at(-1);
+  if (!last.args.join(" ").includes("subtitles=filename='/cache/burn-")) throw new Error(`burn ${last.args.join(" ")}`);
+  await page.screenshot({ path: join(shots, "14-jobs.png") });
+});
+
 await browser.close();
 if (errors.length) {
   console.error(errors.join("\n"));
